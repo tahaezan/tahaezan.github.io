@@ -1,0 +1,48 @@
+name: Siteyi güncelle
+
+# Taha'nın sitesini Raxeyn/nur-ezan deposundaki kaynaktan üretir ve bu depoya koyar; GitHub Pages buradan yayınlar.
+# Kendiliğinden, günde dört kez çalışır. Beklemeden güncellemek için: Actions > Siteyi güncelle > Run workflow
+
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/site.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: site
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: site
+      - uses: actions/checkout@v7
+        with:
+          repository: Raxeyn/nur-ezan
+          ref: main
+          path: kaynak
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Üret ve yayınla
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node kaynak/site/uret.mjs "$PWD/cikti"
+          # Ayda bir değişen işaret: uzun süre güncelleme olmasa da GitHub zamanlamayı kapatmasın
+          date -u +%Y-%m > cikti/guncelleme.txt
+          rsync -a --delete --exclude .git --exclude .github --exclude README.md cikti/ site/
+          cd site
+          git add -A
+          git diff --cached --quiet && { echo "Değişiklik yok"; exit 0; }
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Site güncellendi"
+          git push -q
